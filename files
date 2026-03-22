@@ -1,0 +1,596 @@
+{
+  "name": "Campo Offline - Soja",
+  "short_name": "Campo Soja",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#f3f4f6",
+  "theme_color": "#1d4ed8",
+  "icons": []
+}
+const CACHE_NAME = 'campo-soja-offline-v1';
+const ASSETS = [
+  './',
+  './index.html',
+  './manifest.json'
+];
+
+self.addEventListener('install', event => {
+  event.waitUntil(
+    caches.open(CACHE_NAME).then(cache => cache.addAll(ASSETS)).then(() => self.skipWaiting())
+  );
+});
+
+self.addEventListener('activate', event => {
+  event.waitUntil(
+    caches.keys().then(keys => Promise.all(
+      keys.filter(k => k !== CACHE_NAME).map(k => caches.delete(k))
+    )).then(() => self.clients.claim())
+  );
+});
+
+self.addEventListener('fetch', event => {
+  if (event.request.method !== 'GET') return;
+  event.respondWith(
+    caches.match(event.request).then(cached => cached || fetch(event.request).then(resp => {
+      const copy = resp.clone();
+      caches.open(CACHE_NAME).then(cache => cache.put(event.request, copy));
+      return resp;
+    }).catch(() => caches.match('./index.html')))
+  );
+});
+
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Campo Offline - Soja</title>
+  <meta name="theme-color" content="#1d4ed8">
+  <link rel="manifest" href="manifest.json">
+  <style>
+    :root {
+      --bg:#f3f4f6; --card:#fff; --line:#d1d5db; --text:#111827; --muted:#6b7280;
+      --primary:#1d4ed8; --secondary:#475569; --ok:#166534; --warn:#92400e; --danger:#b91c1c;
+    }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:Arial,sans-serif; background:var(--bg); color:var(--text); }
+    .container { max-width:1100px; margin:0 auto; padding:14px; }
+    .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:18px; margin-bottom:14px; }
+    h1,h2 { margin:0 0 8px 0; }
+    .sub { color:var(--muted); margin:0 0 16px 0; font-size:14px; }
+    .grid-2,.grid-3,.grid-4 { display:grid; gap:12px; margin-bottom:12px; }
+    .grid-2 { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    .grid-3 { grid-template-columns:repeat(3,minmax(0,1fr)); }
+    .grid-4 { grid-template-columns:repeat(4,minmax(0,1fr)); }
+    .full { grid-column:1 / -1; }
+    label { display:block; font-size:13px; font-weight:700; margin-bottom:5px; }
+    input,select,textarea,button {
+      width:100%; border:1px solid var(--line); border-radius:8px; padding:10px 12px; font-size:14px; background:#fff;
+    }
+    input[readonly] { background:#f9fafb; }
+    textarea { min-height:100px; resize:vertical; }
+    .divider { margin:16px 0; border:none; border-top:1px solid var(--line); }
+    .actions { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; }
+    button { border:none; color:#fff; font-weight:700; cursor:pointer; }
+    button.primary { background:var(--primary); }
+    button.secondary { background:var(--secondary); }
+    button.ok { background:var(--ok); }
+    button.warn { background:var(--warn); }
+    .status { margin-top:10px; min-height:20px; font-size:14px; }
+    .ok-text { color:var(--ok); }
+    .warn-text { color:var(--warn); }
+    .danger-text { color:var(--danger); }
+    .muted { color:var(--muted); font-size:12px; }
+    table { width:100%; border-collapse:collapse; font-size:13px; }
+    th,td { border-bottom:1px solid var(--line); padding:8px 6px; text-align:left; vertical-align:top; }
+    th { background:#f9fafb; }
+    .pill { display:inline-block; padding:4px 8px; border-radius:999px; font-size:12px; background:#eef2ff; color:#1e3a8a; }
+    .right { text-align:right; }
+    @media (max-width:900px) {
+      .grid-2,.grid-3,.grid-4,.actions { grid-template-columns:1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="card">
+      <h1>Campo Offline - Soja</h1>
+      <p class="sub">Aplicativo offline para coleta de campo. Os registros são salvos no aparelho e podem ser exportados depois em CSV ou JSON.</p>
+
+      <div class="grid-4">
+        <div><strong>Status:</strong> <span id="onlineStatus" class="pill">verificando...</span></div>
+        <div><strong>Cadastro local:</strong> <span id="cadastroCount">0</span> imóveis</div>
+        <div><strong>Registros pendentes:</strong> <span id="pendingCount">0</span></div>
+        <div><strong>Último backup:</strong> <span id="lastBackup">-</span></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Formulário</h2>
+      <form id="entryForm">
+        <div class="grid-2">
+          <div>
+            <label for="data">Data</label>
+            <input type="date" id="data" name="data">
+          </div>
+          <div>
+            <label for="nomeFazenda">Nome do Imóvel</label>
+            <select id="nomeFazenda" name="nomeFazenda" required></select>
+          </div>
+
+          <div>
+            <label for="carFederal">CAR Federal</label>
+            <input type="text" id="carFederal" name="carFederal" readonly>
+          </div>
+          <div>
+            <label for="carEstadual">CAR Estadual</label>
+            <input type="text" id="carEstadual" name="carEstadual" readonly>
+          </div>
+
+          <div class="full">
+            <label for="proprietario">Proprietário</label>
+            <input type="text" id="proprietario" name="proprietario" readonly>
+          </div>
+
+          <div>
+            <label for="cpfCnpj">CPF/CNPJ</label>
+            <input type="text" id="cpfCnpj" name="cpfCnpj" readonly>
+          </div>
+          <div>
+            <label for="municipio">Município</label>
+            <input type="text" id="municipio" name="municipio" readonly>
+          </div>
+          <div>
+            <label for="area">Área</label>
+            <input type="text" id="area" name="area" readonly>
+          </div>
+          <div>
+            <label for="modulosFiscais">Módulos Fiscais</label>
+            <input type="text" id="modulosFiscais" name="modulosFiscais" readonly>
+          </div>
+        </div>
+
+        <hr class="divider">
+
+        <div class="grid-3">
+          <div>
+            <label for="talhao">Talhão</label>
+            <input type="text" id="talhao" name="talhao" required>
+          </div>
+          <div>
+            <label for="amostra">Amostra</label>
+            <input type="text" id="amostra" name="amostra">
+          </div>
+          <div>
+            <label for="variedade">Variedade de Soja</label>
+            <input type="text" id="variedade" name="variedade">
+          </div>
+
+          <div>
+            <label for="alturaSoja">Altura da Soja</label>
+            <input type="number" step="0.01" id="alturaSoja" name="alturaSoja">
+          </div>
+          <div>
+            <label for="espacamento">Espaçamento entre linhas</label>
+            <input type="number" step="0.01" id="espacamento" name="espacamento">
+          </div>
+          <div>
+            <label for="plantasMetro">Plantas por metro linear</label>
+            <input type="number" step="0.01" id="plantasMetro" name="plantasMetro">
+          </div>
+
+          <div>
+            <label for="presencaPragas">Presença de Pragas</label>
+            <select id="presencaPragas" name="presencaPragas">
+              <option value="">Selecione</option>
+              <option>SIM</option>
+              <option>NÃO</option>
+            </select>
+          </div>
+          <div>
+            <label for="compactacaoSolo">Compactação do Solo</label>
+            <select id="compactacaoSolo" name="compactacaoSolo">
+              <option value="">Selecione</option>
+              <option>Baixa</option>
+              <option>Média</option>
+              <option>Alta</option>
+            </select>
+          </div>
+          <div>
+            <label for="gps">Coordenada GPS</label>
+            <input type="text" id="gps" name="gps" readonly>
+          </div>
+
+          <div class="full">
+            <label for="observacoes">Observações</label>
+            <textarea id="observacoes" name="observacoes"></textarea>
+          </div>
+        </div>
+
+        <div class="actions">
+          <button type="submit" class="primary">Salvar no aparelho</button>
+          <button type="button" class="secondary" id="btnGPS">Atualizar GPS</button>
+          <button type="button" class="ok" id="btnExportCSV">Exportar CSV</button>
+          <button type="button" class="warn" id="btnExportJSON">Exportar JSON</button>
+        </div>
+        <div class="status" id="statusForm"></div>
+      </form>
+    </div>
+
+    <div class="card">
+      <h2>Cadastro local de imóveis</h2>
+      <p class="sub">O aplicativo já vem com o cadastro atual embutido. Você também pode importar um arquivo JSON para atualizar o cadastro no aparelho.</p>
+      <div class="actions">
+        <button type="button" class="secondary" id="btnBackupCadastro">Baixar cadastro JSON</button>
+        <button type="button" class="secondary" id="btnImportCadastro">Importar cadastro JSON</button>
+        <button type="button" class="secondary" id="btnRestaurarCadastro">Restaurar cadastro original</button>
+        <input type="file" id="fileCadastro" accept=".json,application/json" style="display:none">
+      </div>
+      <div class="status" id="statusCadastro"></div>
+    </div>
+
+    <div class="card">
+      <h2>Registros salvos no aparelho</h2>
+      <p class="sub">Esses registros ficam no dispositivo e funcionam sem internet. Depois você pode exportar para planilha.</p>
+      <div class="actions" style="margin-bottom:12px;">
+        <button type="button" class="secondary" id="btnLimparCampos">Limpar formulário</button>
+        <button type="button" class="secondary" id="btnExcluirTudo">Excluir registros pendentes</button>
+      </div>
+      <div style="overflow:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>Data</th>
+              <th>Imóvel</th>
+              <th>Talhão</th>
+              <th>Amostra</th>
+              <th>Variedade</th>
+              <th>Pragas</th>
+              <th>Compactação</th>
+              <th>GPS</th>
+            </tr>
+          </thead>
+          <tbody id="pendingTable"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const DEFAULT_CADASTRO = [{"nome": "Fazenda Matinha I, II e Brasil", "carFederal": "TO-1718899-84479FCBCE36446DA673AFCAF308258C", "carEstadual": "2112530", "proprietario": "MASTER GRAOS COMERCIO, IMPORTACAO E EXPORTACAO LTDA", "cpfCnpj": "04.997.612/0001-51", "municipio": "Santa Rita do Tocantins", "area": "3237.2782", "modulosFiscais": "40.466", "variedadePadrao": "SIM"}, {"nome": "LOTE 31 DO LOTEAMENTO MANGUES GLEBA A", "carFederal": "TO-1707553-C1E1E813500549689EFD1DC2933BB5E4", "carEstadual": "839902", "proprietario": "CRISOGONIA DE MACEDO NERES", "cpfCnpj": "259.989.861-72", "municipio": "Fátima", "area": "1214.96469999999", "modulosFiscais": "15.1869999999999", "variedadePadrao": "SIM"}, {"nome": "FAZENDA BELA JÚLIA II", "carFederal": "TO-1713601-BBEBF61FD0714CF4B66BFE1A4F862948", "carEstadual": "1994847", "proprietario": "Leonei Sales Bizerra", "cpfCnpj": "846.683.771-04", "municipio": "Monte do Carmo", "area": "290.6542", "modulosFiscais": "3.63319999999999", "variedadePadrao": ""}, {"nome": "FAZENDA SUCUPIRA", "carFederal": "TO-1718204-D58B3EEADE0B4DF88135F8E7A68D9A12", "carEstadual": "416271", "proprietario": "DORALISSA ABREU DE AGUIAR", "cpfCnpj": "600.016.151-49", "municipio": "Porto Nacional", "area": "1159.9509", "modulosFiscais": "14.4993999999999", "variedadePadrao": ""}, {"nome": "Fazenda Santa Fé - II", "carFederal": "TO-1713601-42653EC636044B1CA0403BBECA6A10C9", "carEstadual": "969931", "proprietario": "AGRONEGÓCIOS VC & GSM LTDA", "cpfCnpj": "34.669.922/0001-08", "municipio": "Monte do Carmo", "area": "1156.13709999999", "modulosFiscais": "14.4517", "variedadePadrao": ""}, {"nome": "FAZENDA BARREIRO DANTA", "carFederal": "TO-1707553-BB443EA4B441457DA49C063F291AFCE2", "carEstadual": "1084748", "proprietario": "MARTA JANETE DIAS CAMPOS", "cpfCnpj": "870.988.498-04", "municipio": "Fátima", "area": "511.1447", "modulosFiscais": "6.3893", "variedadePadrao": ""}, {"nome": "FAZENDA S├O BOM JESUS", "carFederal": "TO-1707553-51FD54AB2E1346708D1655114CF71F15", "carEstadual": "778225", "proprietario": "MARIA LUCIA CARLOS REIS DIAS", "cpfCnpj": "389.163.201-00", "municipio": "Fátima", "area": "174.426199999999", "modulosFiscais": "2.18029999999999", "variedadePadrao": ""}, {"nome": "Fazenda Santa Bßrbara", "carFederal": "TO-1718899-A2B87D79C9E44B48995B3E007B150E7C", "carEstadual": "163899", "proprietario": "REINHOLT HOLZHOFER E OUTROS", "cpfCnpj": "549.788.409-10", "municipio": "Santa Rita do Tocantins", "area": "3087.96849999999", "modulosFiscais": "38.5996", "variedadePadrao": "SIM"}, {"nome": "ESTÂNCIA FORTALEZA", "carFederal": "TO-1718204-1D5F576CCB874B8CBA5700D941C499E6", "carEstadual": "1117928", "proprietario": "GILBERTO FERNANDES ROCHA", "cpfCnpj": "796.746.821-04", "municipio": "Porto Nacional", "area": "207.0985", "modulosFiscais": "2.58869999999999", "variedadePadrao": ""}, {"nome": "PARTE DOS LOTES 7 E 9 - LOTEAMENTO MANGUES, GLEBA B", "carFederal": "TO-1718204-F0BA3EC9EF304A6EAE3E70AECF5E0C90", "carEstadual": "1273606", "proprietario": "ALDENORA SARDINHA MOURÃO", "cpfCnpj": "640.776.911-68", "municipio": "Porto Nacional", "area": "2696.12219999999", "modulosFiscais": "33.7015", "variedadePadrao": ""}, {"nome": "FAZENDA CACHOEIRA", "carFederal": "TO-1718204-216F2AA7C79241059B33293216BA0FD3", "carEstadual": "211748", "proprietario": "SALOMÃO DE CASTRO", "cpfCnpj": "474.158.606-59", "municipio": "Porto Nacional", "area": "808.5732", "modulosFiscais": "10.1072", "variedadePadrao": ""}, {"nome": "FAZENDA OURO FINO - SERINGUEIRA", "carFederal": "TO-1707553-9FF228355A434C6BB5BC924215E85059", "carEstadual": "1822931", "proprietario": "AGRONEGËCIOS VC & GSM LTDA", "cpfCnpj": "34.669.922/0001-08", "municipio": "Fátima", "area": "1110.86819999999", "modulosFiscais": "13.8857999999999", "variedadePadrao": "SIM"}, {"nome": "LTS n.  1 DESMEMBRADO (FAZ. PARANÁ) E n 44A", "carFederal": "TO-1713601-2BED1F42F0454BA3B190DC47CDF9B8DD", "carEstadual": "1485119", "proprietario": "ERASMO DE OLIVEIRA", "cpfCnpj": "387.730.661-68", "municipio": "Monte do Carmo", "area": "727.678099999999", "modulosFiscais": "9.096", "variedadePadrao": ""}, {"nome": "FAZENDA UNIÃO I, II, III e IV", "carFederal": "TO-1718204-B6C66F5DCCBD4B6F91A4E2A7CCD6558C", "carEstadual": "1309178", "proprietario": "JAIME LUIZ BRANDELERO", "cpfCnpj": "819.750.909-34", "municipio": "Porto Nacional", "area": "858.025899999999", "modulosFiscais": "10.7253", "variedadePadrao": ""}, {"nome": "FAZENDA SANTA CLARA", "carFederal": "TO-1718204-0394A6B4A38B4F308DEE9B3614426871", "carEstadual": "999631", "proprietario": "JOANA DE AGUIAR FRANCO", "cpfCnpj": "824.394.941-00", "municipio": "Porto Nacional", "area": "1321.35549999999", "modulosFiscais": "16.5168999999999", "variedadePadrao": ""}, {"nome": "FAZENDA UNIÃO VII", "carFederal": "TO-1713601-F3C076F1112C40F1A2D86A4795F380E4", "carEstadual": "2434512", "proprietario": "JAIME LUIZ BRANDELERO", "cpfCnpj": "819.750.909-34", "municipio": "Monte do Carmo", "area": "335.461999999999", "modulosFiscais": "4.19329999999999", "variedadePadrao": ""}, {"nome": "SÍTIO DAS MANGABEIRAS", "carFederal": "TO-1713601-FF450ABBF9284BEF918C95230FE1806B", "carEstadual": "354480", "proprietario": "TANCREDO TURIBIO DIAS", "cpfCnpj": "093.817.401-00", "municipio": "Monte do Carmo", "area": "99.6594", "modulosFiscais": "1.2457", "variedadePadrao": "SIM"}, {"nome": "Fazenda Santa Luzia - Loteamento Mangues", "carFederal": "TO-1718204-9DB73C03C8A9465CB567F5C60FC17246", "carEstadual": "176396", "proprietario": "Luzia Aguiar de Farias", "cpfCnpj": "133.180.391-87", "municipio": "Porto Nacional", "area": "2114.01639999999", "modulosFiscais": "26.4252", "variedadePadrao": ""}, {"nome": "FAZENDA CORDILHEIRA E BFA AGRONEGOCIOS", "carFederal": "TO-1713601-74D396D9F6A749A9B0D4C073934EE90B", "carEstadual": "510719", "proprietario": "RUBENS OLIVEIRA LUSTOSA", "cpfCnpj": "036.653.471-81", "municipio": "Monte do Carmo", "area": "823.2649", "modulosFiscais": "10.2908", "variedadePadrao": "SIM"}, {"nome": "Fazenda Mutum, lote 06 do Loteamento Mangues, gleba C", "carFederal": "TO-1718204-00B6CE4909FC49DFA0C932E90A004C5E", "carEstadual": "108043", "proprietario": "VALDOMIRO LEIT├O BRITO", "cpfCnpj": "014.940.231-72", "municipio": "Porto Nacional", "area": "1372.33169999999", "modulosFiscais": "17.1541999999999", "variedadePadrao": ""}, {"nome": "FAZENDA UNIÃO V E VI", "carFederal": "TO-1718204-53917F82302B4B29A1B79A6FDD8F625F", "carEstadual": "2240281", "proprietario": "JAIME LUIZ BRANDELERO", "cpfCnpj": "819.750.909-34", "municipio": "Porto Nacional", "area": "314.850099999999", "modulosFiscais": "3.93559999999999", "variedadePadrao": ""}, {"nome": "PARTE DO LOTE 38 DO LOTEAMENTO SERRA DO CARMO", "carFederal": "TO-1713601-A4F07775B21549F18C38A187B310CCE4", "carEstadual": "1488535", "proprietario": "ERASMO DE OLIVEIRA", "cpfCnpj": "387.730.661-68", "municipio": "Monte do Carmo", "area": "484.311199999999", "modulosFiscais": "6.05389999999999", "variedadePadrao": ""}];
+    const KEY_CADASTRO = 'campo_soja_cadastro_v1';
+    const KEY_RECORDS = 'campo_soja_registros_v1';
+    const KEY_BACKUP = 'campo_soja_backup_v1';
+
+    let CADASTRO = [];
+    let REGISTROS = [];
+
+    document.addEventListener('DOMContentLoaded', initApp);
+
+    function initApp() {
+      registrarServiceWorker();
+      configurarDataHoje();
+      atualizarStatusOnline();
+      window.addEventListener('online', atualizarStatusOnline);
+      window.addEventListener('offline', atualizarStatusOnline);
+
+      carregarCadastro();
+      carregarRegistros();
+      popularImoveis();
+      renderRegistros();
+      atualizarResumo();
+
+      document.getElementById('nomeFazenda').addEventListener('change', onImovelChange);
+      document.getElementById('entryForm').addEventListener('submit', salvarRegistroLocal);
+      document.getElementById('btnGPS').addEventListener('click', capturarGPS);
+      document.getElementById('btnExportCSV').addEventListener('click', exportarCSV);
+      document.getElementById('btnExportJSON').addEventListener('click', exportarJSON);
+      document.getElementById('btnLimparCampos').addEventListener('click', limparFormulario);
+      document.getElementById('btnExcluirTudo').addEventListener('click', excluirTudo);
+      document.getElementById('btnBackupCadastro').addEventListener('click', backupCadastro);
+      document.getElementById('btnImportCadastro').addEventListener('click', () => document.getElementById('fileCadastro').click());
+      document.getElementById('btnRestaurarCadastro').addEventListener('click', restaurarCadastroOriginal);
+      document.getElementById('fileCadastro').addEventListener('change', importarCadastro);
+
+      capturarGPS();
+    }
+
+    function registrarServiceWorker() {
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      }
+    }
+
+    function configurarDataHoje() {
+      const hoje = new Date();
+      document.getElementById('data').value = hoje.toISOString().slice(0, 10);
+    }
+
+    function atualizarStatusOnline() {
+      const el = document.getElementById('onlineStatus');
+      if (navigator.onLine) {
+        el.textContent = 'online';
+        el.style.background = '#dcfce7';
+        el.style.color = '#166534';
+      } else {
+        el.textContent = 'offline';
+        el.style.background = '#fee2e2';
+        el.style.color = '#991b1b';
+      }
+    }
+
+    function carregarCadastro() {
+      const salvo = localStorage.getItem(KEY_CADASTRO);
+      CADASTRO = salvo ? JSON.parse(salvo) : DEFAULT_CADASTRO;
+      if (!salvo) localStorage.setItem(KEY_CADASTRO, JSON.stringify(CADASTRO));
+    }
+
+    function carregarRegistros() {
+      const salvo = localStorage.getItem(KEY_RECORDS);
+      REGISTROS = salvo ? JSON.parse(salvo) : [];
+    }
+
+    function salvarRegistros() {
+      localStorage.setItem(KEY_RECORDS, JSON.stringify(REGISTROS));
+      localStorage.setItem(KEY_BACKUP, new Date().toLocaleString('pt-BR'));
+    }
+
+    function popularImoveis() {
+      const select = document.getElementById('nomeFazenda');
+      select.innerHTML = '<option value="">Selecione o imóvel</option>';
+      CADASTRO.sort((a,b) => String(a.nome).localeCompare(String(b.nome), 'pt-BR'))
+        .forEach(item => {
+          const opt = document.createElement('option');
+          opt.value = item.nome;
+          opt.textContent = item.nome;
+          select.appendChild(opt);
+        });
+    }
+
+    function onImovelChange() {
+      const nome = document.getElementById('nomeFazenda').value;
+      const imovel = CADASTRO.find(x => String(x.nome) === String(nome)) || {};
+
+      document.getElementById('carFederal').value = imovel.carFederal || '';
+      document.getElementById('carEstadual').value = imovel.carEstadual || '';
+      document.getElementById('proprietario').value = imovel.proprietario || '';
+      document.getElementById('cpfCnpj').value = imovel.cpfCnpj || '';
+      document.getElementById('municipio').value = imovel.municipio || '';
+      document.getElementById('area').value = imovel.area || '';
+      document.getElementById('modulosFiscais').value = imovel.modulosFiscais || '';
+      if (!document.getElementById('variedade').value && imovel.variedadePadrao) {
+        document.getElementById('variedade').value = imovel.variedadePadrao;
+      }
+    }
+
+    function capturarGPS() {
+      if (!navigator.geolocation) {
+        setStatus('statusForm', 'Seu navegador não suporta geolocalização.', 'danger-text');
+        return;
+      }
+      setStatus('statusForm', 'Capturando GPS...', 'warn-text');
+      navigator.geolocation.getCurrentPosition(
+        pos => {
+          document.getElementById('gps').value = pos.coords.latitude + ', ' + pos.coords.longitude;
+          setStatus('statusForm', 'GPS atualizado.', 'ok-text');
+        },
+        () => setStatus('statusForm', 'Não foi possível capturar o GPS.', 'danger-text'),
+        { enableHighAccuracy:true, timeout:15000, maximumAge:0 }
+      );
+    }
+
+    function salvarRegistroLocal(e) {
+      e.preventDefault();
+      const form = document.getElementById('entryForm');
+      const dados = Object.fromEntries(new FormData(form).entries());
+
+      if (!dados.nomeFazenda) {
+        setStatus('statusForm', 'Selecione um imóvel.', 'danger-text');
+        return;
+      }
+      if (!dados.talhao) {
+        setStatus('statusForm', 'Informe o talhão.', 'danger-text');
+        return;
+      }
+
+      const registro = {
+        id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()),
+        data: dados.data || '',
+        nomeFazenda: dados.nomeFazenda || '',
+        carFederal: dados.carFederal || '',
+        carEstadual: dados.carEstadual || '',
+        proprietario: dados.proprietario || '',
+        cpfCnpj: dados.cpfCnpj || '',
+        municipio: dados.municipio || '',
+        area: dados.area || '',
+        modulosFiscais: dados.modulosFiscais || '',
+        talhao: dados.talhao || '',
+        amostra: dados.amostra || '',
+        variedade: dados.variedade || '',
+        alturaSoja: dados.alturaSoja || '',
+        espacamento: dados.espacamento || '',
+        plantasMetro: dados.plantasMetro || '',
+        presencaPragas: dados.presencaPragas || '',
+        compactacaoSolo: dados.compactacaoSolo || '',
+        observacoes: dados.observacoes || '',
+        gps: dados.gps || '',
+        criadoEm: new Date().toISOString()
+      };
+
+      REGISTROS.push(registro);
+      salvarRegistros();
+      renderRegistros();
+      atualizarResumo();
+      limparCamposOperacionais();
+      capturarGPS();
+      document.getElementById('talhao').focus();
+      setStatus('statusForm', 'Registro salvo no aparelho com sucesso.', 'ok-text');
+    }
+
+    function renderRegistros() {
+      const tbody = document.getElementById('pendingTable');
+      tbody.innerHTML = '';
+      [...REGISTROS].reverse().forEach(item => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td>${escapeHtml(item.data || '')}</td>
+          <td>${escapeHtml(item.nomeFazenda || '')}</td>
+          <td>${escapeHtml(item.talhao || '')}</td>
+          <td>${escapeHtml(item.amostra || '')}</td>
+          <td>${escapeHtml(item.variedade || '')}</td>
+          <td>${escapeHtml(item.presencaPragas || '')}</td>
+          <td>${escapeHtml(item.compactacaoSolo || '')}</td>
+          <td>${escapeHtml(item.gps || '')}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function atualizarResumo() {
+      document.getElementById('cadastroCount').textContent = CADASTRO.length;
+      document.getElementById('pendingCount').textContent = REGISTROS.length;
+      document.getElementById('lastBackup').textContent = localStorage.getItem(KEY_BACKUP) || '-';
+    }
+
+    function limparFormulario() {
+      document.getElementById('entryForm').reset();
+      configurarDataHoje();
+      document.getElementById('carFederal').value = '';
+      document.getElementById('carEstadual').value = '';
+      document.getElementById('proprietario').value = '';
+      document.getElementById('cpfCnpj').value = '';
+      document.getElementById('municipio').value = '';
+      document.getElementById('area').value = '';
+      document.getElementById('modulosFiscais').value = '';
+      document.getElementById('gps').value = '';
+      setStatus('statusForm', 'Formulário limpo.', 'ok-text');
+      capturarGPS();
+    }
+
+    function limparCamposOperacionais() {
+      document.getElementById('talhao').value = '';
+      document.getElementById('amostra').value = '';
+      document.getElementById('variedade').value = '';
+      document.getElementById('alturaSoja').value = '';
+      document.getElementById('espacamento').value = '';
+      document.getElementById('plantasMetro').value = '';
+      document.getElementById('presencaPragas').value = '';
+      document.getElementById('compactacaoSolo').value = '';
+      document.getElementById('observacoes').value = '';
+    }
+
+    function excluirTudo() {
+      if (!confirm('Excluir todos os registros pendentes do aparelho?')) return;
+      REGISTROS = [];
+      salvarRegistros();
+      renderRegistros();
+      atualizarResumo();
+      setStatus('statusForm', 'Registros pendentes excluídos.', 'warn-text');
+    }
+
+    function backupCadastro() {
+      baixarArquivo('cadastro_imoveis.json', JSON.stringify(CADASTRO, null, 2), 'application/json');
+      setStatus('statusCadastro', 'Cadastro exportado em JSON.', 'ok-text');
+    }
+
+    function importarCadastro(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const dados = JSON.parse(reader.result);
+          if (!Array.isArray(dados)) throw new Error('Formato inválido.');
+          CADASTRO = dados;
+          localStorage.setItem(KEY_CADASTRO, JSON.stringify(CADASTRO));
+          popularImoveis();
+          atualizarResumo();
+          setStatus('statusCadastro', 'Cadastro importado com sucesso.', 'ok-text');
+        } catch {
+          setStatus('statusCadastro', 'Falha ao importar cadastro JSON.', 'danger-text');
+        }
+      };
+      reader.readAsText(file, 'utf-8');
+      event.target.value = '';
+    }
+
+    function restaurarCadastroOriginal() {
+      if (!confirm('Restaurar o cadastro original embutido no aplicativo?')) return;
+      CADASTRO = DEFAULT_CADASTRO;
+      localStorage.setItem(KEY_CADASTRO, JSON.stringify(CADASTRO));
+      popularImoveis();
+      atualizarResumo();
+      setStatus('statusCadastro', 'Cadastro original restaurado.', 'ok-text');
+    }
+
+    function exportarJSON() {
+      if (!REGISTROS.length) {
+        setStatus('statusForm', 'Não há registros para exportar.', 'warn-text');
+        return;
+      }
+      baixarArquivo('registros_campo_soja.json', JSON.stringify(REGISTROS, null, 2), 'application/json');
+      setStatus('statusForm', 'Registros exportados em JSON.', 'ok-text');
+    }
+
+    function exportarCSV() {
+      if (!REGISTROS.length) {
+        setStatus('statusForm', 'Não há registros para exportar.', 'warn-text');
+        return;
+      }
+      const headers = [
+        'Data','Nome (Fazenda)','CAR FEDERAL','CAR ESTADUAL','PROPRIETARIO','CPF/CNPJ',
+        'MUNICIPIO','AREA','MODULOS FISCAIS','TALHÃO','AMOSTRA','VARIEDADE DE SOJA',
+        'ALTURA DA SOJA','ESPAÇAMENTO ENTRE LINHAS','PLANTAS POR METRO LINEAR',
+        'Presença de Pragas','Compactação do Solo','Observações','GPS','Criado em'
+      ];
+      const lines = [headers.join(';')];
+      REGISTROS.forEach(r => {
+        const row = [
+          r.data, r.nomeFazenda, r.carFederal, r.carEstadual, r.proprietario, r.cpfCnpj,
+          r.municipio, r.area, r.modulosFiscais, r.talhao, r.amostra, r.variedade,
+          r.alturaSoja, r.espacamento, r.plantasMetro, r.presencaPragas,
+          r.compactacaoSolo, r.observacoes, r.gps, r.criadoEm
+        ].map(csvEscape);
+        lines.push(row.join(';'));
+      });
+      baixarArquivo('registros_campo_soja.csv', lines.join('\n'), 'text/csv;charset=utf-8');
+      setStatus('statusForm', 'Registros exportados em CSV.', 'ok-text');
+    }
+
+    function csvEscape(value) {
+      const s = String(value ?? '');
+      if (s.includes(';') || s.includes('"') || s.includes('\n')) {
+        return '"' + s.replace(/"/g, '""') + '"';
+      }
+      return s;
+    }
+
+    function baixarArquivo(nome, conteudo, tipo) {
+      const blob = new Blob([conteudo], { type: tipo });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = nome;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    }
+
+    function setStatus(id, msg, cls='') {
+      const el = document.getElementById(id);
+      el.textContent = msg;
+      el.className = 'status ' + cls;
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+  </script>
+</body>
+</html>
